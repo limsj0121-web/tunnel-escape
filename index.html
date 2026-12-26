@@ -714,51 +714,72 @@ const REST = (() => {
     M[11+k] = basis(new T.Matrix4(), hip, kn.clone().sub(hip), lx); M[13+k] = basis(new T.Matrix4(), kn, an.clone().sub(kn), lx); M[15+k] = T0(s*.15,.085,0); }
   return M;
 })();
-/* 콩처럼 둥근 몸통 하나에 짧고 통통한 팔다리. 코, 귀, 머리카락, 손가락은 없다. 뼈와 관절 위치는 그대로다 */
+/* 몸은 피부색 한 덩어리다. 옷은 그 위에 따로 얹는 겉옷이며, 두께와 밑단이 있어 몸과 섞이지 않는다.
+   겉옷은 몸의 겉면을 th만큼 부풀린 뒤 clip으로 잘라 만든다. 뼈와 관절 위치는 그대로다 */
+const HGRID = {h:.023, x0:-1.24, y0:-.05, z0:-.44}; HGRID.nx = Math.ceil(2.48/HGRID.h)+1; HGRID.ny = Math.ceil(2.14/HGRID.h)+1; HGRID.nz = Math.ceil(.9/HGRID.h)+1;
+function outfitLayers(o){
+  const max = Math.max, abs = Math.abs, band = (y,a,b) => max(a-y, y-b);
+  const top = (c,th,hem,cuff,neck) => ({c, th, clip:(x,y) => max(hem-y, y-neck), arm:x => abs(x)-cuff});   // clip은 몸통, arm은 소매
+  const legs = (c,th,waist,ankle) => ({c, th, clip:(x,y) => max(y-waist, ankle-y, abs(x)-.45)});
+  const ring = (c,th,a,b) => ({c, th, clip:(x,y) => max(band(y,a,b), abs(x)-.45)});
+  const shoes = (c,sole) => [{c, th:.03, clip:(x,y) => max(y-.17, .012-y)}, {c:sole, th:.046, clip:(x,y) => max(y-.04, -.012-y)}];
+  if (o === 0) return {L:[top('#f4f1ea',.022,.9,.84,1.45), ring('#ffffff',.046,1.41,1.475), legs('#353a55',.034,.99,.2), ring('#241c20',.046,.95,.995), ...shoes('#2a2226','#120e12'),
+    {c:'#d4434b', th:.05, clip:(x,y,z) => max(z+.05, band(y,1.03,1.42), abs(x)-(y > 1.33 ? .042 : lerp(.062,.034,(y-1.03)/.3)), (abs(x)+(1.03-y))*.7)}], D:[]};
+  if (o === 1) return {L:[top('#8e9be0',.042,.8,.86,1.46), ring('#fff4d8',.054,.8,.835), legs('#8e9be0',.026,.95,.19), ...shoes('#ff9ac0','#fff4d8'),
+    {c:'#6f7ccc', th:.034, clip:(x,y) => 1.81-y}, ring('#fff4d8',.052,1.79,1.845), {c:'#6f7ccc', P:[[0,1.93,.02,.06,2.0,.05,.13,.085],[.06,2.0,.05,.2,1.95,.1,.075,.045]]}, {c:'#fff4d8', P:[[.25,1.89,.12,.25,1.89,.12,.055,.055]]}],
+    D:[[1,1.32,-.336],[1,1.2,-.352],[0,1.08,-.354],[0,.95,-.346]].map(q => [q[0],['s','#fff4d8',0,q[1],q[2],.045,.045,.025]])};
+  if (o === 2) return {L:[top('#5f6b86',.046,.85,.84,1.46), ring('#4c566e',.056,.85,.895), {c:'#4c566e', th:.056, arm:x => max(abs(x)-.85, .8-abs(x))}, legs('#3f6fb0',.026,.95,.2), ...shoes('#f4f1ea','#d9543f'),
+    {c:'#6d7a98', th:.05, clip:(x,y,z) => max(1.38-y, -.1+(y-1.62)*.12-z, abs(x)-.36)}, {c:'#556079', th:.066, clip:(x,y,z) => max(z+.05, band(y,.93,1.09), abs(x)-.17+max(0,y-1.0)*.6)}],
+    D:[-1,1].flatMap(s => [[1,['s','#f4f1ea',s*.075,1.33,-.334,.026,.17,.026]],[1,['s','#d9543f',s*.077,1.235,-.352,.036,.04,.034]]])};
+  return {L:[top('#ffb84d',.03,.93,.45,1.45), {c:'#d9543f', th:.04, arm:x => max(abs(x)-.46, .42-abs(x))}, legs('#4f8f6a',.04,.97,.56), ring('#3a6f52',.05,.56,.595), ...shoes('#d9543f','#f4f1ea'), ring('#4f8f6a',.026,1.815,1.88)], D:[]};
+}
 function buildHero(colorI, outfit){
-  const skin = COLORS[colorI], shirt = ['#f4f1ea','#8e9be0','#5f6b86','#ffb84d'][outfit], pants = ['#353a55','#8e9be0','#3f6fb0','#4f8f6a'][outfit], shoe = ['#2a2226','#ff9ac0','#f4f1ea','#d9543f'][outfit];
-  const short = outfit === 3, P = [], add = (b,c,a,e,r0,r1) => P.push({b,c:new T.Color(c),a:V(...a),d:V(...e).sub(V(...a)),r0,r1:r1??r0});
-  /* 몸통: 아래가 불룩한 콩 */
-  add(0,pants,[-.03,.83,0],[.03,.83,0],.262); add(0,shirt,[0,1.0,0],[0,1.08,0],.292,.295); add(1,shirt,[0,1.14,0],[0,1.34,0],.293,.272);
-  /* 머리: 목 없이 몸통에 바로 얹힌 큰 공 */
-  add(2,skin,[0,1.56,0],[0,1.7,0],.272,.258);
-  if (outfit === 0) { add(1,'#d4434b',[0,1.34,-.262],[0,1.32,-.268],.036,.028); add(1,'#d4434b',[0,1.26,-.276],[0,1.08,-.282],.022,.042); }
-  if (outfit === 1) { add(2,'#6f7ccc',[0,1.86,.03],[.03,1.9,.05],.15,.12); add(2,'#6f7ccc',[.06,1.96,.07],[.16,1.96,.12],.075,.045); add(2,'#fff4d8',[.2,1.92,.13],[.2,1.92,.13],.052); }
-  if (outfit === 2) { add(2,shade(shirt,.85),[0,1.72,.06],[0,1.56,.07],.262,.258); add(1,'#f4f1ea',[-.06,1.34,-.256],[-.065,1.24,-.274],.015); add(1,'#f4f1ea',[.06,1.34,-.256],[.065,1.24,-.274],.015); }
-  if (outfit === 3) add(2,'#4f8f6a',[-.1,1.86,-.01],[.1,1.86,-.01],.1);
+  const P = [], add = (b,c,a,e,r0,r1) => P.push({b,a:V(...a),d:V(...e).sub(V(...a)),r0,r1:r1??r0});
+  const skin = COLORS[colorI], {L, D} = outfitLayers(outfit), {h,x0,y0,z0,nx,ny,nz} = HGRID, v = V(), K = .05;
+  /* 덩어리: 머리와 몸통을 나누는 목과 허리가 없는 달걀 하나 */
+  add(0,0,[-.02,.86,0],[-.02,1.06,0],.285,.31); add(0,0,[.02,.86,0],[.02,1.06,0],.285,.31); add(1,0,[0,1.1,0],[0,1.36,0],.312,.29); add(2,0,[0,1.52,0],[0,1.7,0],.284,.26);
   for (const s of [-1,1]) { const k = s<0?0:1, y = 1.4;
-    add(3+k,shirt,[s*.2,y-.02,0],[s*.54,y,0],.1,.09); add(5+k,short?skin:shirt,[s*.57,y,0],[s*.86,y,0],.084,.072); add(5+k,skin,[s*.86,y,0],[s*.93,y,0],.066,.068);
+    add(3+k,0,[s*.2,y-.02,0],[s*.54,y,0],.1,.09); add(5+k,0,[s*.57,y,0],[s*.86,y,0],.084,.072); add(5+k,0,[s*.86,y,0],[s*.93,y,0],.068,.068);
     /* 벙어리장갑 같은 손. 쥘 때는 앞부분이 통째로 말린다 */
-    add(7+k,skin,[s*.97,y,0],[s*1.04,y,0],.08,.077); add(7+k,skin,[s*.985,y-.005,-.06],[s*1.03,y-.01,-.09],.033,.031); add(9+k,skin,[s*1.06,y,0],[s*1.105,y,0],.07,.061);
-    add(11+k,pants,[s*.1,.84,0],[s*.13,.5,0],.13,.115); add(13+k,short?skin:pants,[s*.13,.46,0],[s*.15,.17,0],.112,.1); add(15+k,shoe,[s*.15,.09,.02],[s*.155,.08,-.1],.1,.106); }
-  const h = .021, x0 = -1.24, y0 = -.05, z0 = -.36, nx = Math.ceil(2.48/h)+1, ny = Math.ceil(2.14/h)+1, nz = Math.ceil(.74/h)+1, F = new Float32Array(nx*ny*nz);
-  const v = V(), K = .05;
+    add(7+k,0,[s*.97,y,0],[s*1.04,y,0],.08,.077); add(7+k,0,[s*.985,y-.005,-.06],[s*1.03,y-.01,-.09],.033,.031); add(9+k,0,[s*1.06,y,0],[s*1.105,y,0],.07,.061);
+    add(11+k,0,[s*.1,.84,0],[s*.13,.5,0],.13,.115); add(13+k,0,[s*.13,.46,0],[s*.15,.17,0],.112,.1); add(15+k,0,[s*.15,.09,.02],[s*.155,.08,-.1],.1,.106); }
   const sd = (p, x,y,z) => { const ax = x-p.a.x, ay = y-p.a.y, az = z-p.a.z, dd = p.d.lengthSq(), t = dd > 1e-9 ? clamp((ax*p.d.x+ay*p.d.y+az*p.d.z)/dd,0,1) : 0; return Math.hypot(ax-p.d.x*t, ay-p.d.y*t, az-p.d.z*t)-(p.r0+(p.r1-p.r0)*t); };
-  const field = (x,y,z) => { let f = 9; for (const p of P) { const d = sd(p,x,y,z), q = Math.max(K-Math.abs(f-d),0)/K; f = Math.min(f,d)-q*q*K*.25; } return f; };
-  const id = (i,j,k) => i+nx*(j+ny*k);
-  F.fill(.2);
-  for (const p of P) { /* 부위 근처 칸만 계산한다 */
-    const m = .09+Math.max(p.r0,p.r1), lo = [Math.min(p.a.x,p.a.x+p.d.x)-m,Math.min(p.a.y,p.a.y+p.d.y)-m,Math.min(p.a.z,p.a.z+p.d.z)-m], hi = [Math.max(p.a.x,p.a.x+p.d.x)+m,Math.max(p.a.y,p.a.y+p.d.y)+m,Math.max(p.a.z,p.a.z+p.d.z)+m];
-    for (let k=Math.max(0,Math.floor((lo[2]-z0)/h));k<=Math.min(nz-1,Math.ceil((hi[2]-z0)/h));k++) for (let j=Math.max(0,Math.floor((lo[1]-y0)/h));j<=Math.min(ny-1,Math.ceil((hi[1]-y0)/h));j++) for (let i=Math.max(0,Math.floor((lo[0]-x0)/h));i<=Math.min(nx-1,Math.ceil((hi[0]-x0)/h));i++) if (F[id(i,j,k)] === Math.fround(.2)) F[id(i,j,k)] = field(x0+i*h,y0+j*h,z0+k*h);
-  }
-  const vid = new Int32Array(nx*ny*nz).fill(-1), pos = [], nor = [], col = [], si = [], sw = [], idx = [];
-  const E = [[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
-  for (let k=0;k<nz-1;k++) for (let j=0;j<ny-1;j++) for (let i=0;i<nx-1;i++) {
-    const c = []; let mask = 0; for (let q=0;q<8;q++) { c[q] = F[id(i+(q&1),j+(q>>1&1),k+(q>>2))]; if (c[q] < 0) mask |= 1<<q; } if (!mask || mask === 255) continue;
-    let sx=0,sy=0,sz=0,n=0; for (const [a,b] of E) if ((c[a]<0) !== (c[b]<0)) { const t = c[a]/(c[a]-c[b]); sx += lerp(a&1,b&1,t); sy += lerp(a>>1&1,b>>1&1,t); sz += lerp(a>>2,b>>2,t); n++; }
-    const x = x0+(i+sx/n)*h, y = y0+(j+sy/n)*h, z = z0+(k+sz/n)*h; vid[id(i,j,k)] = pos.length/3; pos.push(x,y,z);
-    const e = .006; v.set(field(x+e,y,z)-field(x-e,y,z),field(x,y+e,z)-field(x,y-e,z),field(x,y,z+e)-field(x,y,z-e)).normalize(); nor.push(v.x,v.y,v.z);
-    const bd = new Map(); let best = 9; const ds = P.map(p => sd(p,x,y,z)); for (const d of ds) if (d < best) best = d; for (let n=0;n<P.length;n++) { const p = P[n], d = ds[n]; if (d < (bd.get(p.b) ?? 9)) bd.set(p.b, d); } { let r=0,g=0,b=0,t=0; for (let n=0;n<P.length;n++) { const w = Math.exp(-(ds[n]-best)*150); r += P[n].c.r*w; g += P[n].c.g*w; b += P[n].c.b*w; t += w; } col.push(r/t,g/t,b/t); }
-    const w = [...bd].map(([b,d]) => [b,Math.exp(-(d-best)*32)]).sort((a,b) => b[1]-a[1]).slice(0,4), t = w.reduce((a,q) => a+q[1],0); for (let q=0;q<4;q++) { si.push(w[q]?w[q][0]:0); sw.push(w[q]?w[q][1]/t:0); }
-  }
-  const quad = (a,b,c,d,flip) => { if (a<0||b<0||c<0||d<0) return; flip ? idx.push(a,c,b,b,c,d) : idx.push(a,b,c,b,d,c); };
-  for (let k=1;k<nz-1;k++) for (let j=1;j<ny-1;j++) for (let i=1;i<nx-1;i++) { const a = F[id(i,j,k)] < 0;
-    if (a !== F[id(i+1,j,k)] < 0) quad(vid[id(i,j-1,k-1)],vid[id(i,j,k-1)],vid[id(i,j-1,k)],vid[id(i,j,k)],!a);
-    if (a !== F[id(i,j+1,k)] < 0) quad(vid[id(i-1,j,k-1)],vid[id(i-1,j,k)],vid[id(i,j,k-1)],vid[id(i,j,k)],!a);
-    if (a !== F[id(i,j,k+1)] < 0) quad(vid[id(i-1,j-1,k)],vid[id(i,j-1,k)],vid[id(i-1,j,k)],vid[id(i,j,k)],!a); }
-  /* 눈과 입도 같은 메시에 붙인다 */
-  const face = bake([['s','#1c1424',-.09,1.7,-.243,.085,.135,.05],['s','#1c1424',.09,1.7,-.243,.085,.135,.05],['s','#ffffff',-.076,1.733,-.267,.028,.036,.02],['s','#ffffff',.104,1.733,-.267,.028,.036,.02],['s','#5a2430',0,1.605,-.268,.055,.03,.024]]);
-  const off = pos.length/3, fp = face.attributes; for (let q=0;q<fp.position.count;q++) { pos.push(fp.position.getX(q),fp.position.getY(q),fp.position.getZ(q)); nor.push(fp.normal.getX(q),fp.normal.getY(q),fp.normal.getZ(q)); col.push(fp.color.getX(q),fp.color.getY(q),fp.color.getZ(q)); si.push(2,0,0,0); sw.push(1,0,0,0); idx.push(off+q); }
+  const melt = (Q,x,y,z) => { let f = 9; for (const p of Q) { const d = sd(p,x,y,z), q = Math.max(K-Math.abs(f-d),0)/K; f = Math.min(f,d)-q*q*K*.25; } return f; };
+  const id = (i,j,k) => i+nx*(j+ny*k), pos = [], nor = [], col = [], si = [], sw = [], idx = [], E = [[0,1],[2,3],[4,5],[6,7],[0,2],[1,3],[4,6],[5,7],[0,4],[1,5],[2,6],[3,7]];
+  /* 겉모습은 몸통(다리 포함)과 두 팔을 따로 만든다. 팔을 내려도 어깨가 늘어나지 않는다. 판정은 원래대로 하나다 */
+  const body = P.filter(p => p.b < 3 || p.b > 10), arms = P.filter(p => p.b > 2 && p.b < 11);
+  const covered = (Q,x,y,z,th) => melt(Q,x,y,z) < -.03 || L.some(l => { const c = Q === arms ? l.arm : l.clip; return c && l.th > th+.007 && c(x,y,z) < (th ? -.045 : -.02); });   // 몸속이거나 다른 옷에 덮여 안 보이는 곳
+  const F = new Float32Array(nx*ny*nz), vid = new Int32Array(nx*ny*nz);
+  const layer = (color, Q, th, clip) => {
+    const R = .034, c0 = new T.Color(color), own = Q === body || Q === arms, W = own ? Q : body, bald = own ? [] : null, base = pos.length/3;
+    const field = (x,y,z) => { const f = melt(Q,x,y,z)-th; if (!clip) return f; const c = clip(x,y,z), q = Math.max(R-Math.abs(f-c),0)/R; return Math.max(f,c)+q*q*R*.25; };
+    F.fill(.2); vid.fill(-1);
+    for (const p of Q) { /* 부위 근처 칸만 계산한다 */
+      const m = .07+th+Math.max(p.r0,p.r1), lo = [Math.min(p.a.x,p.a.x+p.d.x)-m,Math.min(p.a.y,p.a.y+p.d.y)-m,Math.min(p.a.z,p.a.z+p.d.z)-m], hi = [Math.max(p.a.x,p.a.x+p.d.x)+m,Math.max(p.a.y,p.a.y+p.d.y)+m,Math.max(p.a.z,p.a.z+p.d.z)+m];
+      for (let k=Math.max(0,Math.floor((lo[2]-z0)/h));k<=Math.min(nz-1,Math.ceil((hi[2]-z0)/h));k++) for (let j=Math.max(0,Math.floor((lo[1]-y0)/h));j<=Math.min(ny-1,Math.ceil((hi[1]-y0)/h));j++) for (let i=Math.max(0,Math.floor((lo[0]-x0)/h));i<=Math.min(nx-1,Math.ceil((hi[0]-x0)/h));i++) {
+        const n = id(i,j,k); if (F[n] !== Math.fround(.2)) continue; const x = x0+i*h, y = y0+j*h, z = z0+k*h, c = clip ? clip(x,y,z) : -1; F[n] = c > .06 ? c+.15 : field(x,y,z); }
+    }
+    for (let k=0;k<nz-1;k++) for (let j=0;j<ny-1;j++) for (let i=0;i<nx-1;i++) {
+      const c = []; let mask = 0; for (let q=0;q<8;q++) { c[q] = F[id(i+(q&1),j+(q>>1&1),k+(q>>2))]; if (c[q] < 0) mask |= 1<<q; } if (!mask || mask === 255) continue;
+      let sx=0,sy=0,sz=0,n=0; for (const [a,b] of E) if ((c[a]<0) !== (c[b]<0)) { const t = c[a]/(c[a]-c[b]); sx += lerp(a&1,b&1,t); sy += lerp(a>>1&1,b>>1&1,t); sz += lerp(a>>2,b>>2,t); n++; }
+      const x = x0+(i+sx/n)*h, y = y0+(j+sy/n)*h, z = z0+(k+sz/n)*h; vid[id(i,j,k)] = pos.length/3; pos.push(x,y,z); col.push(c0.r,c0.g,c0.b); if (bald) bald.push(covered(Q,x,y,z,th));
+      const e = .006; v.set(field(x+e,y,z)-field(x-e,y,z),field(x,y+e,z)-field(x,y-e,z),field(x,y,z+e)-field(x,y,z-e)).normalize(); nor.push(v.x,v.y,v.z);
+      /* 옷도 몸과 같은 뼈 비율로 움직인다 */
+      const bd = new Map(); let best = 9; for (const p of W) { const d = sd(p,x,y,z); if (d < best) best = d; if (d < (bd.get(p.b) ?? 9)) bd.set(p.b, d); }
+      const w = [...bd].map(([b,d]) => [b,Math.exp(-(d-best)*32)]).sort((a,b) => b[1]-a[1]).slice(0,4), t = w.reduce((a,q) => a+q[1],0); for (let q=0;q<4;q++) { si.push(w[q]?w[q][0]:0); sw.push(w[q]?w[q][1]/t:0); }
+    }
+    const quad = (a,b,c,d,flip) => { if (a<0||b<0||c<0||d<0) return; if (bald && bald[a-base] && bald[b-base] && bald[c-base] && bald[d-base]) return; flip ? idx.push(a,c,b,b,c,d) : idx.push(a,b,c,b,d,c); };
+    for (let k=1;k<nz-1;k++) for (let j=1;j<ny-1;j++) for (let i=1;i<nx-1;i++) { const a = F[id(i,j,k)] < 0;
+      if (a !== F[id(i+1,j,k)] < 0) quad(vid[id(i,j-1,k-1)],vid[id(i,j,k-1)],vid[id(i,j-1,k)],vid[id(i,j,k)],!a);
+      if (a !== F[id(i,j+1,k)] < 0) quad(vid[id(i-1,j,k-1)],vid[id(i-1,j,k)],vid[id(i,j,k-1)],vid[id(i,j,k)],!a);
+      if (a !== F[id(i,j,k+1)] < 0) quad(vid[id(i-1,j-1,k)],vid[id(i,j-1,k)],vid[id(i-1,j,k)],vid[id(i,j,k)],!a); }
+  };
+  layer(skin, body, 0, null); layer(skin, arms, 0, null);
+  for (const l of L) l.P ? layer(l.c, l.P.map(q => ({a:V(q[0],q[1],q[2]),d:V(q[3]-q[0],q[4]-q[1],q[5]-q[2]),r0:q[6],r1:q[7]})), 0, null) : (l.clip && layer(l.c, body, l.th, l.clip), l.arm && layer(l.c, arms, l.th, l.arm));
+  /* 눈, 입, 단추, 끈 같은 작은 것 */
+  const off = pos.length/3, stick = (bone, parts) => { const g = bake(parts).attributes, o = pos.length/3; for (let q=0;q<g.position.count;q++) { pos.push(g.position.getX(q),g.position.getY(q),g.position.getZ(q)); nor.push(g.normal.getX(q),g.normal.getY(q),g.normal.getZ(q)); col.push(g.color.getX(q),g.color.getY(q),g.color.getZ(q)); si.push(bone,0,0,0); sw.push(1,0,0,0); idx.push(o+q); } };
+  stick(2, [['s','#1c1424',-.09,1.68,-.246,.085,.135,.05],['s','#1c1424',.09,1.68,-.246,.085,.135,.05],['s','#ffffff',-.076,1.713,-.27,.028,.036,.02],['s','#ffffff',.104,1.713,-.27,.028,.036,.02],['s','#5a2430',0,1.585,-.274,.055,.03,.024]]);
+  for (const [b, p] of D) stick(b, [p]);
   const g = new T.BufferGeometry(); g.setAttribute('position',new T.Float32BufferAttribute(pos,3)); g.setAttribute('normal',new T.Float32BufferAttribute(nor,3)); g.setAttribute('color',new T.Float32BufferAttribute(col,3)); g.setAttribute('skinIndex',new T.Uint16BufferAttribute(si,4)); g.setAttribute('skinWeight',new T.Float32BufferAttribute(sw,4)); g.setIndex(idx);
   const bones = REST.map(() => new T.Bone()), mesh = new T.SkinnedMesh(g, new T.MeshLambertMaterial({vertexColors:true}));
   mesh.bind(new T.Skeleton(bones, REST.map(m => m.clone().invert())), new T.Matrix4()); mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
